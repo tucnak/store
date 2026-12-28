@@ -116,17 +116,20 @@ func LoadWith(path string, v interface{}, um UnmarshalFunc) error {
 	data, err := ioutil.ReadFile(globalPath)
 
 	if err != nil {
-		// There is a chance that file we are looking for
-		// just doesn't exist. In this case we are supposed
-		// to create an empty configuration file, based on v.
-		empty := reflect.New(reflect.TypeOf(v))
-		if innerErr := Save(path, &empty); innerErr != nil {
-			// Smth going on with the file system... returning error.
+		if !os.IsNotExist(err) {
 			return err
 		}
+		dst := reflect.ValueOf(v)
+		if dst.Kind() != reflect.Ptr || dst.IsNil() {
+			return fmt.Errorf("store: Load requires a non-nil pointer")
+		}
 
-		v = empty
-
+		// Marshal the zero value of the configuration, not the reflect.Value.
+		empty := reflect.New(dst.Elem().Type())
+		if err := Save(path, empty.Interface()); err != nil {
+			return err
+		}
+		dst.Elem().Set(empty.Elem())
 		return nil
 	}
 

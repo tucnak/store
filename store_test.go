@@ -73,3 +73,48 @@ func TestSaveLoad(t *testing.T) {
 		t.Fatalf("broken")
 	}
 }
+
+func TestLoadMissingFile(t *testing.T) {
+	previous := applicationName
+	defer Init(previous)
+	Init("store_test")
+	for _, ext := range []string{"toml", "yaml", "json"} {
+		t.Run(ext, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("XDG_CONFIG_HOME", dir)
+			t.Setenv("APPDATA", dir)
+			name := "missing." + ext
+			settings := Settings{Age: 42}
+			if err := Load(name, &settings); err != nil {
+				t.Fatal(err)
+			}
+			if !equal(settings, Settings{}) {
+				t.Errorf("expected empty settings, got %+v", settings)
+			}
+			if _, err := os.Stat(buildPlatformPath(name)); err != nil {
+				t.Fatal(err)
+			}
+			var saved Settings
+			if err := Load(name, &saved); err != nil {
+				t.Fatal(err)
+			}
+			if !equal(saved, Settings{}) {
+				t.Errorf("unexpected saved settings: %+v", saved)
+			}
+		})
+	}
+}
+
+func TestLoadMissingFileInvalidDestination(t *testing.T) {
+	previous := applicationName
+	defer Init(previous)
+	Init("store_test")
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("APPDATA", dir)
+	for _, dst := range []interface{}{nil, (*Settings)(nil), Settings{}} {
+		if err := Load("invalid.toml", dst); err == nil {
+			t.Errorf("expected an error for %T", dst)
+		}
+	}
+}
